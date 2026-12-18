@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ANIMASI AI PRODUCTION — Founder Dashboard</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#172033;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1050px;margin:auto;padding:20px}
+header{background:#172b4d;color:white;padding:22px;border-radius:16px;margin-bottom:18px}
+h1{font-size:22px;margin:0 0 6px}p{line-height:1.5}.muted{color:#64748b;font-size:13px}
+.panel,.tile{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.tile strong{display:block;font-size:25px;margin-top:7px}
+label{display:block;font-size:13px;font-weight:bold;margin:12px 0 5px}
+input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font-size:15px}
+button{padding:11px 15px;border:0;border-radius:9px;background:#2457a6;color:white;font-weight:bold;margin:8px 6px 0 0}
+button.secondary{background:#e8eef8;color:#18345d}button.danger{background:#9f2d2d}
+.status{padding:10px;border-radius:9px;background:#eef2f7;margin:10px 0;font-size:14px}
+.good{background:#e8f7ee;color:#17633a}.bad{background:#fff0f0;color:#8c2020}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #e5eaf1;vertical-align:top}
+.tablewrap{overflow:auto}.hidden{display:none}.small{font-size:12px;color:#64748b}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>ANIMASI AI PRODUCTION</h1>
+<div>Founder Control Dashboard</div>
+<p class="muted" style="color:#cbd5e1">Pusat kendali studio animasi 2D • Prototipe koneksi Supabase</p>
+</header>
+
+<section class="panel" id="setup">
+<h2>1. Pengaturan koneksi Supabase</h2>
+<p class="muted">Masukkan Project URL dan Publishable Key dari proyek Supabase milik Anda. Informasi ini disimpan hanya di sesi halaman ini dan tidak dikirim ke tempat lain oleh dashboard ini.</p>
+<label>Project URL</label><input id="projectUrl" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off">
+<label>Publishable Key</label><input id="anonKey" placeholder="sb_publishable_..." autocomplete="off">
+<button id="connectBtn">Hubungkan Supabase</button>
+<div id="connectStatus" class="status">Belum terhubung.</div>
+</section>
+
+<section class="panel hidden" id="auth">
+<h2>2. Login Founder</h2>
+<label>Email Founder</label><input id="email" type="email" placeholder="email yang terdaftar di Supabase Auth">
+<label>Password</label><input id="password" type="password" placeholder="Password akun Founder">
+<button id="loginBtn">Login</button><button class="secondary" id="logoutBtn">Keluar</button>
+<div id="authStatus" class="status">Belum login.</div>
+</section>
+
+<section class="hidden" id="app">
+<div class="panel">
+<h2>Ringkasan perusahaan</h2>
+<div class="grid">
+<div class="tile">Karyawan AI<strong id="employeeCount">—</strong></div>
+<div class="tile">Ide cerita<strong id="ideaCount">—</strong></div>
+<div class="tile">Proyek produksi<strong id="productionCount">—</strong></div>
+<div class="tile">Menunggu persetujuan<strong id="approvalCount">—</strong></div>
+</div>
+<button id="refreshBtn">Perbarui data</button>
+<div id="dataStatus" class="status">Menunggu pemuatan data.</div>
+</div>
+<div id="tables"></div>
+</section>
+
+<section class="panel">
+<h2>Catatan keamanan</h2>
+<ul class="small">
+<li>Gunakan hanya Publishable Key di halaman browser. Jangan pernah memasukkan service_role atau secret key.</li>
+<li>RLS harus aktif dan policy harus membatasi data ke akun Founder.</li>
+<li>Jika muncul error izin, periksa policy RLS dan email akun yang login.</li>
+<li>File ini belum menjalankan karyawan AI, workflow 24 jam, pembuatan video, atau upload YouTube.</li>
+</ul>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+let client=null;
+const $=id=>document.getElementById(id);
+const tables=['employees','ide_content','production','assets','approval','analytics'];
+function msg(id,text,kind=''){const el=$(id);el.textContent=text;el.className='status '+kind}
+$('connectBtn').onclick=()=>{
+  const url=$('projectUrl').value.trim(), key=$('anonKey').value.trim();
+  if(!url.startsWith('https://')||!key){msg('connectStatus','Project URL atau Publishable Key belum benar.','bad');return}
+  if(!window.supabase){msg('connectStatus','Library Supabase belum termuat. Periksa koneksi internet.','bad');return}
+  client=window.supabase.createClient(url,key);
+  $('auth').classList.remove('hidden');
+  msg('connectStatus','Client Supabase berhasil disiapkan. Silakan login Founder.','good');
+};
+$('loginBtn').onclick=async()=>{
+  if(!client){msg('authStatus','Hubungkan Supabase terlebih dahulu.','bad');return}
+  const {data,error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+  if(error){msg('authStatus','Login gagal: '+error.message,'bad');return}
+  msg('authStatus','Login berhasil sebagai '+(data.user.email||'Founder'),'good');
+  $('app').classList.remove('hidden'); await loadData();
+};
+$('logoutBtn').onclick=async()=>{
+  if(client) await client.auth.signOut();
+  $('app').classList.add('hidden');msg('authStatus','Anda sudah keluar.');
+};
+function renderTable(name,rows){
+  const section=document.createElement('section');section.className='panel';
+  const title=document.createElement('h3');title.textContent=name.toUpperCase();section.appendChild(title);
+  if(!rows.length){const p=document.createElement('p');p.className='muted';p.textContent='Belum ada data.';section.appendChild(p);return section}
+  const wrap=document.createElement('div');wrap.className='tablewrap';
+  const table=document.createElement('table');const cols=Object.keys(rows[0]);
+  const thead=document.createElement('thead'),tr=document.createElement('tr');
+  cols.forEach(c=>{const th=document.createElement('th');th.textContent=c;tr.appendChild(th)});thead.appendChild(tr);table.appendChild(thead);
+  const tbody=document.createElement('tbody');
+  rows.slice(0,30).forEach(row=>{const tr=document.createElement('tr');cols.forEach(c=>{const td=document.createElement('td');let v=row[c];td.textContent=(v===null||v===undefined)?'':(typeof v==='object'?JSON.stringify(v):String(v));tr.appendChild(td)});tbody.appendChild(tr)});
+  table.appendChild(tbody);wrap.appendChild(table);section.appendChild(wrap);return section;
+}
+async function loadData(){
+  if(!client)return;
+  msg('dataStatus','Sedang mengambil data dari database…');
+  $('tables').replaceChildren();
+  const results={};
+  for(const name of tables){
+    const {data,error}=await client.from(name).select('*').limit(100);
+    if(error){results[name]=null;const p=document.createElement('section');p.className='panel';p.textContent=name.toUpperCase()+': '+error.message;$('tables').appendChild(p)}
+    else {results[name]=data||[];$('tables').appendChild(renderTable(name,data||[]))}
+  }
+  $('employeeCount').textContent=results.employees?.length??'Error';
+  $('ideaCount').textContent=results.ide_content?.length??'Error';
+  $('productionCount').textContent=results.production?.length??'Error';
+  $('approvalCount').textContent=results.approval?.filter(x=>x.approval_status==='pending').length??'Error';
+  const failed=Object.values(results).some(x=>x===null);
+  msg('dataStatus',failed?'Sebagian tabel gagal dibaca. Periksa policy RLS dan nama tabel.':'Data berhasil dimuat dari Supabase.',''+(failed?'bad':'good'));
+}
+$('refreshBtn').onclick=loadData;
+</script>
+</body>
+</html>
