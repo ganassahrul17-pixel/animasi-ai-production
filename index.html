@@ -89,6 +89,12 @@ $('connectBtn').onclick=()=>{
   if(!url.startsWith('https://')||!key){msg('connectStatus','Project URL atau Publishable Key belum benar.','bad');return}
   if(!window.supabase){msg('connectStatus','Library Supabase belum termuat. Periksa koneksi internet.','bad');return}
   client=window.supabase.createClient(url,key);
+  client.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    $('auth').classList.add('hidden');
+    $('recovery').classList.remove('hidden');
+  }
+});
   $('auth').classList.remove('hidden');
   msg('connectStatus','Client Supabase berhasil disiapkan. Silakan login Founder.','good');
 };
@@ -139,7 +145,6 @@ client.auth.onAuthStateChange((event, session) => {
     document.getElementById('auth').classList.add('hidden');
     document.getElementById('recovery').classList.remove('hidden');
   }
-});
 
 // Menyimpan password baru
 document.getElementById('savePasswordBtn').onclick = async () => {
