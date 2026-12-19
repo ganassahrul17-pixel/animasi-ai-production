@@ -46,7 +46,13 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <button id="loginBtn">Login</button><button class="secondary" id="logoutBtn">Keluar</button>
 <div id="authStatus" class="status">Belum login.</div>
 </section>
-
+<section class="panel hidden" id="recovery">
+  <h2>Buat Password Baru</h2>
+  <label>Password Baru</label>
+  <input id="newPassword" type="password" placeholder="Masukkan password baru">
+  <button id="savePasswordBtn">Simpan Password Baru</button>
+  <div id="recoveryStatus" class="status">Silakan buat password baru.</div>
+</section>
 <section class="hidden" id="app">
 <div class="panel">
 <h2>Ringkasan perusahaan</h2>
@@ -127,6 +133,32 @@ async function loadData(){
   msg('dataStatus',failed?'Sebagian tabel gagal dibaca. Periksa policy RLS dan nama tabel.':'Data berhasil dimuat dari Supabase.',''+(failed?'bad':'good'));
 }
 $('refreshBtn').onclick=loadData;
-</script>
+// Menangani proses reset password
+client.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    document.getElementById('auth').classList.add('hidden');
+    document.getElementById('recovery').classList.remove('hidden');
+  }
+});
+
+// Menyimpan password baru
+document.getElementById('savePasswordBtn').onclick = async () => {
+  const password = document.getElementById('newPassword').value;
+
+  if (password.length < 8) {
+    msg('recoveryStatus', 'Password minimal 8 karakter.', 'bad');
+    return;
+  }
+
+  const { error } = await client.auth.updateUser({
+    password: password
+  });
+
+  if (error) {
+    msg('recoveryStatus', error.message, 'bad');
+  } else {
+    msg('recoveryStatus', 'Password berhasil diperbarui. Silakan login kembali.', 'good');
+  }
+};</script>
 </body>
 </html>
